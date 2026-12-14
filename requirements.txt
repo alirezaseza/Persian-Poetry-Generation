@@ -1,0 +1,9 @@
+torch
+numpy
+tokenizers
+huggingface_hub
+pyarrow
+zstandard
+matplotlib
+python-telegram-bot
+# optional: triton

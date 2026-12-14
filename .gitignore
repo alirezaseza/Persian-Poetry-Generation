@@ -1,0 +1,10 @@
+.env
+bot_data/
+logs/
+poems/
+poet3/
+poet3_smoke/
+*.pt
+*.tar.zst
+__pycache__/
+STOP

@@ -1,277 +1,161 @@
-# Persian Poetry Generation
+<div align="center">
 
-### A Custom AI System for Persian Poetry Generation
+# 📜 Persian Poetry Generation
 
-An independent AI engineering project focused on building a specialized language model for Persian poetry, combining custom Transformer architecture, multi-stage training, optimized inference, and linguistically guided generation.
+**A Persian poetry language model built from scratch in PyTorch: data pipeline, training, constrained decoding and a Telegram bot.**
+
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-CUDA-EE4C2C?logo=pytorch&logoColor=white)
+![Triton](https://img.shields.io/badge/kernels-Triton%20(optional)-76B900)
+![Telegram](https://img.shields.io/badge/bot-Telegram-2CA5E0?logo=telegram&logoColor=white)
+
+[About](#-about) · [Architecture](#-architecture) · [Training](#-training) · [Results](#-results) · [Usage](#-quick-start) · [فارسی](#-فارسی)
+
+</div>
 
 ---
 
-## Overview
+## 📖 About
 
-Persian Poetry Generation is a custom language modeling project designed to generate Persian poetry by learning linguistic patterns, literary styles, and poetic structures.
+Classical Persian poetry has hard structure: **qafiye** (rhyme), **radif** (refrain), paired hemistichs and syllable length. A generic language model rarely respects all of them. This project trains a compact decoder-only Transformer on Persian prose and poetry, then enforces structure at decoding time with constrained sampling and candidate ranking.
 
-The system combines a decoder-only Transformer, a dedicated Persian text-processing pipeline, and a poetry generation engine with support for rhyme, Radif, poetic forms, and poet conditioning.
+No pretrained model weights are used.
 
-The project also includes an interactive Telegram bot connected to the generation engine.
+## 🏗 Architecture
 
-## Features
+```mermaid
+flowchart LR
+    T[Token + tied embedding] --> B
+    subgraph B[Decoder block × N]
+        direction TB
+        R1[RMSNorm] --> A[Grouped-query attention<br/>RoPE + QK-Norm] --> R2[RMSNorm] --> F[SwiGLU]
+    end
+    B --> N[RMSNorm] --> H[Tied output head]
+```
 
-- Custom Transformer language model
-- Multi-stage training pipeline
-- Persian prose pretraining
-- Ganjoor poetry fine-tuning
-- BPE tokenizer with a 16K vocabulary
-- Grouped Query Attention (GQA)
-- Rotary Positional Embeddings (RoPE)
-- RMSNorm
-- SwiGLU feed-forward networks
-- Query-Key normalization
-- Weight tying
-- Exponential Moving Average (EMA)
-- GPU-aware training configuration
-- Custom Triton operations
-- PyTorch fallback implementations
-- KV-cache optimized generation
-- Poet-conditioned generation
-- Persian poetic-form conditioning
-- Qafiya and Radif constraints
-- Couplets and Masnavi generation
-- Candidate sampling and ranking
-- Syllable estimation and constraints
-- Poetry analysis utilities
-- Telegram bot integration
-
-## Model Architecture
-
-The model uses a custom decoder-only Transformer architecture.
-
-| Component | Implementation |
+| Component | Choice |
 |---|---|
-| Model Type | Decoder-only Transformer |
-| Attention | Grouped Query Attention |
-| Position Encoding | RoPE |
-| Normalization | RMSNorm |
-| Feed-Forward Network | SwiGLU |
-| Attention Normalization | QK-Norm |
-| Embeddings | Weight Tying |
-| Tokenizer | BPE |
-| Inference | Autoregressive Generation |
-| Cache | KV Cache |
+| Attention | GQA, KV cache for incremental decoding |
+| Positions | RoPE (θ = 10,000) |
+| Normalization | RMSNorm, pre-norm, QK-Norm |
+| Feed-forward | SwiGLU |
+| Tokenizer | BPE, 16K vocabulary, special tokens for poet, form, rhyme and syllables |
+| Context | 512 tokens |
 
-The architecture is implemented in PyTorch and supports GPU acceleration.
+### Model sizes
 
-## Training Pipeline
+| Name | dim | Layers | Heads / KV | Parameters (approx.) |
+|---|:---:|:---:|:---:|:---:|
+| small | 512 | 10 | 8 / 4 | 38M |
+| base | 640 | 12 | 10 / 5 | 65M |
+| large | 768 | 12 | 12 / 6 | 90M |
+| xl | 896 | 14 | 14 / 7 | 140M |
+| xxl | 1024 | 16 | 16 / 8 | 200M |
 
-The training system consists of multiple stages.
+`--size auto` benchmarks your GPU and picks the largest size that fits both memory and the time budget.
 
-### 1. Persian Prose Pretraining
+## 🏋 Training
 
-The model learns general Persian language patterns using processed Persian prose.
-
-### 2. Poetry Fine-tuning
-
-The model is adapted to Persian poetic language using the Ganjoor poetry dataset.
-
-### 3. Style Training
-
-The training implementation also supports an optional style-training stage.
-
-### Training Features
-
-- Automatic model-size selection
-- GPU memory-aware batch configuration
-- Mixed-precision training
-- AdamW optimization
-- Gradient accumulation
-- EMA weight tracking
-- Validation monitoring
-- Checkpoint management
-- Resumable training
-- Training visualization
-
-## Generation Engine
-
-The generation engine combines neural text generation with linguistic constraints.
-
-### Supported Capabilities
-
-- Poet selection
-- Poetic-form selection
-- Qafiya constraints
-- Radif constraints
-- First-hemistich continuation
-- Couplet generation
-- Masnavi-style paired rhymes
-- Multiple candidate generation
-- Candidate ranking
-- Temperature sampling
-- Top-p sampling
-- Optional syllable-count constraints
-- Optional poet-style reranking
-
-## Performance Optimization
-
-The project includes custom optimizations for model training and inference.
-
-- Triton-based RMSNorm operations
-- Fused SwiGLU operations
-- Fused cross-entropy
-- PyTorch fallback operations
-- KV-cache-based generation
-
-These optimizations are designed to improve computational efficiency.
-
-## Telegram Bot
-
-The project includes a Telegram bot connected to the poetry generation engine.
-
-Its functionality includes:
-
-- Interactive menus
-- Poet and poetic-form selection
-- Generation settings
-- Credit management
-- User management
-- Administrative controls
-- Generation request processing
-- Persian-language interface
-
-## Project Structure
-
-```text
-NEEEDSHOM/
-│
-├── poet.py
-├── poet_text.py
-├── ops.py
-│
-├── bot.py
-├── core.py
-├── texts.py
-│
-├── generate_fast.py
-├── stylecheck.py
-├── stylekit.py
-├── textutil.py
-│
-├── model.py
-├── train.py
-├── generate.py
-├── fastgen.py
-├── prepare_data.py
-├── lexicon.py
-├── plot.py
-├── ui.py
-│
-├── generated_poems.txt
-├── training_curves.png
-├── training_curves_smoke.png
-│
-└── README.md
+```mermaid
+flowchart LR
+    P[Prose<br/>Wikisource · Wikipedia · naab] --> PT[Pretrain]
+    G[Ganjoor poetry] --> FT[Finetune]
+    PT --> FT --> ST[Style stage<br/>optional]
 ```
 
-## Installation
+| Setting | Pretrain | Finetune |
+|---|:---:|:---:|
+| Peak learning rate | 6e-4 | 1.5e-4 |
+| Warm-up steps | 300 | 100 |
+| Dropout | 0.05 | 0.15 |
+| Prose share | 85% | 15% |
+| Early stopping | – | patience 5 |
 
-Install the required Python dependencies and a compatible PyTorch build for your hardware.
+- **Rhyme-weighted loss:** extra weight on the final tokens of each couplet
+- **AdamW** (fused), gradient accumulation, **EMA** of weights
+- bf16/fp16 mixed precision, automatic micro-batch tuning
+- Atomic checkpoints with resume; `Ctrl+C` or a `STOP` file saves safely
+- Triton kernels for RMSNorm, SwiGLU and cross-entropy, with PyTorch fallback
 
-The project requires Python, PyTorch, and the supporting libraries used by its training and generation components.
+## 📈 Results
 
-## Usage
+![Training curves](training_curves.png)
 
-### Run Self-Tests
+Validation perplexity on poems (EMA weights) falls from about **30.5** at the first plotted point to about **26** after finetuning. These numbers measure language modeling, not literary quality.
+
+## 🎯 Constrained generation
+
+1. Sample several candidate couplets (temperature + nucleus sampling)
+2. Reject broken rhyme or radif, repetition and off-length lines
+3. Restrict words to a lexicon built from the poetry corpus
+4. Rank the survivors, optionally by closeness to a poet's style
+
+## 🚀 Quick start
+
+Requires an NVIDIA GPU with CUDA for training. Install the [PyTorch build](https://pytorch.org/get-started/locally/) for your system first.
 
 ```bash
-python poet.py selftest
+git clone https://github.com/alirezaseza/Persian-Poetry-Generation.git
+cd Persian-Poetry-Generation
+pip install -r requirements.txt
+
+python poet.py selftest              # sanity checks
+python poet.py all --smoke           # tiny end-to-end run
+python poet.py all --hours 16        # data + training
 ```
 
-### Run an End-to-End Smoke Test
-
-```bash
-python poet.py all --smoke
-```
-
-### Prepare Data and Train the Model
-
-```bash
-python poet.py all --hours 16
-```
-
-### Generate Persian Poetry
-
-```bash
-python poet.py gen --form غزلیات
-```
-
-### Generate Poetry by a Specific Poet
+Data preparation needs a `ganjoor-data.tar.zst` archive next to `poet.py`. It is not part of this repository, and neither are the trained weights.
 
 ```bash
 python poet.py gen --poet حافظ --form غزلیات
+python poet.py gen --qafiye ان --radif ما
+python poet.py gen --poet سعدی --n 3 --best-of 8
 ```
 
-### Generate with Qafiya and Radif
+| Flag | Meaning |
+|---|---|
+| `--couplets` | Couplets per poem |
+| `--temp`, `--top-p` | Sampling control |
+| `--first` | Given opening hemistich |
+| `--pair` | Rhyme both hemistichs (masnavi) |
+| `--syl`, `--tol` | Syllable target and tolerance |
+| `--style-weight` | Poet-style reranking |
+
+`stylecheck.py` compares the style of generated poems with real poems of a poet.
+
+## 🤖 Telegram bot
 
 ```bash
-python poet.py gen --qafiye ان --radif ما --form غزلیات
+cp .env.example .env     # add your token and admin ID
+python bot.py
 ```
 
-### Generate Multiple Candidates
+Menus for poet and form, per-user credits, admin commands, one generation at a time with cancel, timeout and automatic refund.
 
-```bash
-python poet.py gen --poet سعدی --form غزلیات --n 3 --best-of 8
+## 📁 Project layout
+
+```
+├── poet.py           # data, model, training, generation CLI
+├── poet_text.py      # Persian text processing and corpus loaders
+├── ops.py            # Triton kernels + PyTorch fallbacks
+├── stylekit.py       # style features
+├── stylecheck.py     # style comparison tool
+├── bot.py            # Telegram interface
+├── core.py           # credits, logging, generator commands
+├── texts.py          # bot messages
+├── textutil.py       # input validation
+└── generate_fast.py  # adapter between bot and poet.py
 ```
 
-Generation requires the trained model checkpoint and tokenizer files.
+## ⚠️ Notes
 
-The training pipeline also requires the appropriate source datasets.
+- Check the licenses of the datasets before redistributing data or weights.
+- Never commit `.env`, `bot_data/`, `logs/` or `poems/`: they contain secrets and user data.
 
-## Evaluation
+---
 
-The project includes tools for inspecting model training and generated poetry.
+## 🇮🇷 فارسی
 
-Available evaluation utilities include:
+مدل زبانی تولید شعر فارسی که از صفر ساخته شده است: آماده‌سازی داده، آموزش، تولید با رعایت قافیه و ردیف، و بات تلگرام.
 
-- Training and validation loss monitoring
-- Training curve visualization
-- Rhyme matching
-- Syllable estimation
-- Repetition detection
-- Literary-style analysis
-- Candidate scoring
-
-## Technologies
-
-- Python
-- PyTorch
-- CUDA
-- Triton
-- Hugging Face Tokenizers
-- Transformer Architectures
-- Telegram Bot API
-
-## Research Objectives
-
-The project explores the development of compact, domain-specialized language models for Persian literary generation.
-
-Its main objectives are:
-
-- Persian language modeling
-- Domain-specific model training
-- Literary pattern learning
-- Poetry structure modeling
-- Linguistically constrained generation
-- Efficient Transformer training and inference
-- Practical AI application development
-
-## Model Weights
-
-Model checkpoints and tokenizer assets are not included in this repository.
-
-This repository focuses on the source code, model implementation, training pipeline, and generation system.
-
-## Author
-
-Developed as an independent AI engineering project.
-
-## License
-
-License and dataset redistribution terms are subject to review before public redistribution.
+ابتدا روی نثر فارسی پیش‌آموزش می‌بیند و سپس روی اشعار گنجور تنظیم می‌شود. وزن‌های آموزش‌دیده و داده‌ها در این مخزن نیستند.
