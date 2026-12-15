@@ -164,6 +164,71 @@ Context length 512, `head_dim` 64 for every size, vocabulary rounded up to a mul
 
 **Cache correctness is tested:** `python poet.py selftest` asserts that incremental decoding with the cache (including multi-token chunks) equals the full forward pass within 1e-3.
 
+## 🔬 Computational architecture and training invariants
+
+The implementation is a decoder-only autoregressive language model with a deliberately separated **offline training path** and **online constrained-generation path**. The neural network learns token distributions; the surrounding system owns corpus structure, hard validity constraints, checkpoint recovery and delivery. This division is important: the model is not asked to learn every rule of Persian poetic form as a soft statistical preference.
+
+### Forward-pass data path
+
+```mermaid
+flowchart LR
+    IDS["Token IDs · B × T"] --> EMB["Tied token embedding"]
+    EMB --> BLOCKS["Decoder blocks × depth"]
+    subgraph BLOCKS["Pre-norm decoder block"]
+        RMS1["RMSNorm"] --> QKV["Fused QKV projections"]
+        QKV --> QKN["QK normalization"]
+        QKN --> ROPE["Rotary position embedding"]
+        ROPE --> GQA["Causal grouped-query attention"]
+        GQA --> RES1["Residual add"]
+        RES1 --> RMS2["RMSNorm"]
+        RMS2 --> SWIGLU["Fused gate/up · SwiGLU"]
+        SWIGLU --> RES2["Residual add"]
+    end
+    BLOCKS --> FINAL["Final RMSNorm"]
+    FINAL --> HEAD["Tied vocabulary projection"]
+    HEAD --> LOGITS["Next-token logits · B × T × V"]
+```
+
+The attention implementation separates query-head count from key/value-head count. Queries are projected at the full attention-head width; keys and values are stored at the smaller KV-head width and expanded for the attention operation. During incremental generation, the cache stores the unexpanded K/V tensors. This is the memory-saving property of grouped-query attention: cache growth is proportional to the number of KV heads, not the number of query heads.
+
+RoPE is applied to position-aware queries and keys, while QK-Norm stabilizes their per-head scale before attention. SwiGLU uses a fused gate/up projection path. Input and output token embeddings are tied, reducing parameter count, especially in the smaller configurations.
+
+### Training data plane
+
+The corpus is transformed into contiguous token arrays plus poem-start offsets and sampling metadata. Training batches are sampled as fixed-length windows rather than loading complete poem objects into GPU memory. Token storage uses uint16, and memory-mapped arrays allow the loader to address large datasets without copying the complete token stream into RAM.
+
+The loader combines poem and prose windows according to the active curriculum stage. Per-poet sampling weights are capped to reduce domination by high-volume poets. The validation split is deterministic at the poem level, so windows from one poem do not leak across train and validation sets.
+
+The model sees structural metadata as tokens in the sequence. Poet, form, rhyme, refrain and syllable target are therefore part of the conditioning context, not a separate classifier head. This keeps the generation interface autoregressive while making the requested poetic form explicit to the model.
+
+### Optimization and checkpoint state
+
+A training run is a resumable state machine, not just a saved weight tensor. Its checkpoint state includes the model, optimizer, EMA state, step counters, elapsed-time budget, best validation score and early-stopping state. Checkpoints are written atomically through a temporary file and rename; the loader can fall back to a previous valid checkpoint if the newest one is damaged.
+
+The time-based schedule uses elapsed training time rather than assuming a fixed number of steps per hour. This makes the run terminate against its configured wall-clock budget on GPUs with different throughput. It does not make two runs bit-for-bit equivalent: kernel selection, hardware throughput, data-loader timing and random sampling still affect the trajectory.
+
+EMA weights are maintained alongside raw model weights. At evaluation time both are compared on the relevant validation objective, and the selected checkpoint records which parameter set produced the best result. The validation metric is unweighted token negative log-likelihood; the rhyme-aware weighting is a training objective and is not mixed into the reported perplexity.
+
+### Generation as constrained search
+
+The decoding system treats each couplet as a small constrained-search problem:
+
+1. Prefill the shared prompt once and replicate the resulting KV cache across candidate rows.
+2. Sample candidate continuations in parallel under token-level structural restrictions.
+3. Decode complete hemistich pairs and run deterministic validators on the decoded text.
+4. Discard invalid candidates before ranking; rank survivors by model log-probability.
+5. If no candidate survives, adjust sampling pressure and retry. After repeated failures, backtrack by removing the last accepted couplet rather than keeping a structurally invalid poem.
+
+This is a **generate → validate → select → recover** architecture. The neural model supplies linguistic plausibility; validators enforce explicit structural invariants. It costs additional inference compute, but it makes the validity policy inspectable and testable instead of relying on the model to obey a prompt perfectly.
+
+The validators are intentionally described as computational constraints, not as a complete formalization of Persian prosody. The syllable counter is heuristic, and the system does not claim exact aruz scansion.
+
+### Serving boundary and resource isolation
+
+The Telegram bot does not keep a shared model instance resident between user jobs. It queues requests, debits credits, launches the generation adapter as a subprocess, streams progress from its output, and terminates the child process on cancellation or timeout. This creates a strong process boundary for GPU memory and cancellation, at the cost of loading model weights for each generation job.
+
+The bot's core module owns credit accounting, request validation, command construction and output parsing. The adapter translates bot-level options into the CLI contract. The generator remains usable independently from Telegram, so model development and inference testing do not depend on the bot runtime.
+
 ## 🎯 Training objective
 
 Next-token cross-entropy with extra weight on structure-bearing tokens:
