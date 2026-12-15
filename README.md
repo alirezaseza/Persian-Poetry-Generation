@@ -173,9 +173,9 @@ The implementation is a decoder-only autoregressive language model with a delibe
 ```mermaid
 flowchart LR
     IDS["Token IDs · B × T"] --> EMB["Tied token embedding"]
-    EMB --> BLOCKS["Decoder blocks × depth"]
-    subgraph BLOCKS["Pre-norm decoder block"]
-        RMS1["RMSNorm"] --> QKV["Fused QKV projections"]
+    EMB --> RMS1["RMSNorm"]
+    subgraph DEC["Pre-norm decoder block × depth"]
+        RMS1 --> QKV["Fused QKV projections"]
         QKV --> QKN["QK normalization"]
         QKN --> ROPE["Rotary position embedding"]
         ROPE --> GQA["Causal grouped-query attention"]
@@ -184,7 +184,7 @@ flowchart LR
         RMS2 --> SWIGLU["Fused gate/up · SwiGLU"]
         SWIGLU --> RES2["Residual add"]
     end
-    BLOCKS --> FINAL["Final RMSNorm"]
+    RES2 --> FINAL["Final RMSNorm"]
     FINAL --> HEAD["Tied vocabulary projection"]
     HEAD --> LOGITS["Next-token logits · B × T × V"]
 ```
